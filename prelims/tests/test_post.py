@@ -92,6 +92,31 @@ class PostTestCase(TestCase):
         self.assertEqual(post.raw_content, content)
         self.assertEqual(post.content, 'Hello world.')
 
+    def test_extract_front_matter_crlf(self):
+        raw = '---\r\ntitle: hi\r\n---\r\n\r\nHello\r\nworld.'
+        front_matter, body = Post.extract_front_matter(raw)
+        self.assertEqual(front_matter, {'title': 'hi'})
+        self.assertEqual(body, '\r\nHello\r\nworld.')
+
+    def test_save_preserves_line_endings(self):
+        # The body can have a different mix of line endings from the header.
+        body = 'Hello\r\nworld.\n'
+        for newline in ('\n', '\r\n', '\r'):
+            with self.subTest(newline=newline):
+                raw = newline.join(['---', 'title: hi', '---', body])
+                with open(self.mdfile.name, 'wb') as f:
+                    f.write(raw.encode())
+
+                post = Post.load(self.mdfile.name)
+                self.assertEqual(post.content, 'Hello\nworld.')
+                post.update('tag', 'news')
+                post.save()
+
+                expected = newline.join(['---', 'title: hi', 'tag: news',
+                                         '---', body])
+                with open(self.mdfile.name, 'rb') as f:
+                    self.assertEqual(f.read(), expected.encode())
+
     def test_is_draft(self):
         post = Post.load(self.mdfile.name, "utf-8")
         self.assertFalse(post.is_draft())

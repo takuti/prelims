@@ -2,7 +2,9 @@ import copy
 import re
 import yaml
 
-RE_FRONT_MATTER = re.compile(r'---\n([\s\S]*?\n)---\n')
+RE_FRONT_MATTER = re.compile(
+    r'---(?:\r\n?|\n)([\s\S]*?(?P<line_break>\r\n?|\n))---(?:\r\n?|\n)'
+)
 RE_FILTERS = [
     # HTML tag
     re.compile(r'<.*?>'),
@@ -94,11 +96,12 @@ class Post(object):
         # Rewrite the matched span, not every copy of its text, so a body
         # that quotes the front matter is left alone
         start, end = m.span(1)
-        with open(self.path, 'w', encoding=self.encoding) as f:
+        with open(self.path, 'w', encoding=self.encoding, newline='') as f:
             content = (
                 self.raw_content[:start]
                 + yaml.dump(self.front_matter, allow_unicode=True,
                             default_flow_style=flow_style,
+                            line_break=m.group('line_break'),
                             sort_keys=False)
                 + self.raw_content[end:]
             )
@@ -106,11 +109,13 @@ class Post(object):
 
     @staticmethod
     def load(path, encoding="utf-8"):
-        with open(path, encoding=encoding) as f:
+        with open(path, encoding=encoding, newline='') as f:
             raw_content = f.read()
 
         front_matter, content = Post.extract_front_matter(raw_content)
 
+        # Keep the original line endings for save(), but normalize processor input.
+        content = content.replace('\r\n', '\n').replace('\r', '\n')
         for re_filter in RE_FILTERS:
             content = re_filter.sub('', content).strip()
 
